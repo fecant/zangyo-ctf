@@ -476,6 +476,9 @@ h1.big .ch{display:inline-block}
   .page > .panel .row > *:nth-child(3){--i:2}
   .page > .panel .row > *:nth-child(4){--i:3}
   html.enter-page .page > .trace{animation:m-fade var(--m-dur-5) var(--m-ease-out) var(--m-d-5) both}
+  /* 列表逐条落下（更新记录、提示清单都吃这条） */
+  html.enter-page .page > .panel .list li{animation:m-rise-sm var(--m-dur-4) var(--m-ease-glide) both;
+    animation-delay:calc(var(--m-line-stagger)*var(--i,0) + var(--m-d-4))}
   html.enter-page .page > .panel .note,
   html.enter-page .page > .panel .tagline{animation:m-fade var(--m-dur-5) var(--m-ease-out) var(--m-d-5) both}
   /* 页底零碎：比正文晚半拍收尾 */
@@ -491,6 +494,7 @@ h1.big .ch{display:inline-block}
   html.short-enter .page > .dir .dirrow,
   html.short-enter .page > .recent .rrow,
   html.short-enter .page > .panel .row > *,
+  html.short-enter .page > .panel .list li{animation:m-rise-sm var(--m-dur-3) var(--m-ease-out) var(--m-d-1) both}
   html.short-enter .page > .tipbar{animation:m-rise-sm var(--m-dur-3) var(--m-ease-out) var(--m-d-1) both}
 }
 /* 打印与"动画不跑"的环境兜底：入场动画一旦停摆，fill:both 会让元素停在 opacity:0 */
@@ -922,6 +926,9 @@ function pageColumn(s) {
 /* ---------------- 更新记录（首页「新功能」卡片点进来的地方） ---------------- */
 function pageChangelog(s) {
   const rows = [
+    ['12-01', '共享盘换了张图', '公司目录整层换成夜里的河堤，字挪到左边，右边留给人'],
+    ['12-01', '内页不再硬切', '目录一行一行抽上来，面板一格一格填进来'],
+    ['12-01', '入口挪位', '「公司目录」从导航搬到首页，就在「开始受苦」旁边'],
     ['11-22', '重置加班', '打卡页多了个按钮，五笔加班费一次清零'],
     ['11-22', '版本探针', '/version 直接看这台机器跑的哪一版'],
     ['11-21', '入场重做', '放慢并错开，主视觉最后才亮'],
@@ -937,7 +944,7 @@ function pageChangelog(s) {
   <div class="say">以前加班要重开一个号喵，现在点一下就能从第一天重新开始喵</div>
   <div class="panel">
     <ul class="list">
-      ${rows.map(([d, t, c]) => `<li><span><b style="color:#fff;font-weight:600">${t}</b>　${c}</span><span class="id">${d}</span></li>`).join('')}
+      ${rows.map(([d, t, c], i) => `<li style="--i:${i}"><span><b style="color:#fff;font-weight:600">${t}</b>　${c}</span><span class="id">${d}</span></li>`).join('')}
     </ul>
   </div>
   <div style="margin-top:24px;display:flex;gap:12px;flex-wrap:wrap">
