@@ -337,6 +337,25 @@ a.dirrow{color:#e4e4e4}
 @media (hover:hover){a.dirrow:hover{background:#0f0f0f;color:#fff}}
 @media (max-width:640px){.dirrow{font-size:11.5px;gap:10px}.dirrow .tm{display:none}}
 
+/* 文件预览（共享盘里点开一个 txt 的样子） */
+.file{margin:18px 0 0;padding:20px 22px;border:1px solid #1e1e1e;background:rgba(255,255,255,.022);
+  font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.85;
+  color:#d4d4d4;white-space:pre;overflow-x:auto;tab-size:4}
+@media (max-width:640px){.file{font-size:11px;padding:14px 14px;line-height:1.7}}
+
+/* 共享盘：面包屑与最近访问 */
+.crumb{margin-bottom:12px;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;color:var(--dim)}
+.crumb a{color:var(--dim);text-decoration:none}
+.crumb span{color:#cfcfcf}
+@media (hover:hover){.crumb a:hover{color:#fff}}
+.recent{margin-top:34px}
+.recent-hd{padding-bottom:8px;border-bottom:1px solid #1e1e1e;font-size:10.5px;letter-spacing:.14em;color:#8d8d8d}
+.rrow{display:flex;gap:16px;padding:9px 2px;border-bottom:1px solid #171717;
+  font-family:ui-monospace,Menlo,monospace;font-size:12px;color:#cfcfcf}
+.rrow .t{flex:0 0 auto;color:var(--dim)}
+.rrow a{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#dcdcdc;text-decoration:none}
+.rrow .w{flex:0 0 auto;color:#7d7d7d}
+
 /* 提示页 */
 .tipbar{margin-top:22px;display:flex;align-items:center;gap:14px;font-size:11px;letter-spacing:.14em;color:#8d8d8d}
 .tipbar .btn{padding:7px 15px;font-size:11px;letter-spacing:.1em}
@@ -587,30 +606,91 @@ function respBox(method, path, code, rid) {
   </div>`;
 }
 
-/* 固件目录索引：当年忘了关 autoindex 留下的那种表 */
-function pageFw(id, s) {
-  const node = FW.get(id);
+/* 共享盘面包屑 */
+function crumb(rel) {
+  const segs = rel ? rel.split('/') : [];
+  const parts = ['<a href="/files">共享盘</a>'];
+  let acc = '';
+  segs.forEach((x, i) => {
+    acc += (acc ? '/' : '') + x;
+    parts.push(i === segs.length - 1 ? `<span>${esc(x)}</span>` : `<a href="/backroom/${acc}/">${esc(x)}</a>`);
+  });
+  return `<div class="crumb">${parts.join(' / ')}</div>`;
+}
+
+/* 文本文件预览：共享盘里点开一个 txt 的样子（?raw 可拿原样） */
+function pageFile(rel, text, s) {
+  const t = SHARE_TIME.get(rel) || '';
+  return layout('文件', `<div class="page">
+  ${crumb(rel)}
+  <h2>${esc(rel.split('/').pop())}</h2>
+  <div class="say">${Buffer.byteLength(text)} B${t ? ' · ' + t : ''}</div>
+  <pre class="file">${esc(text)}</pre>
+</div>`, s);
+}
+
+/* 共享盘首页：应用自己的索引，根目录的 autoindex 是关着的 */
+function pageFiles(s) {
+  const B = '/backroom/';
+  const rows = [];
+  const dirs = [...SHARE_DIRS.keys()].filter((k) => k.indexOf('/') < 0).sort();
+  for (const d of dirs) {
+    const n = SHARE_DIRS.get(d);
+    rows.push(`<a class="dirrow" href="${B}${d}/"><span class="nm">${esc(d)}/</span><span class="sz">${(n.files || []).length + (n.dirs || []).length} 项</span><span class="tm">${n.when}</span></a>`);
+  }
+  for (const f of SHARE_ROOT.slice().sort()) {
+    const t = SHARE_FILES.get(f) || '';
+    rows.push(`<a class="dirrow" href="${B}${encodeURIComponent(f)}"><span class="nm">${esc(f)}</span><span class="sz">${Buffer.byteLength(t)} B</span><span class="tm">${SHARE_TIME.get(f) || ''}</span></a>`);
+  }
+  const recent = [
+    ['2023-12-01 03:14', 'fw/20/oplog.log'],
+    ['2023-12-01 03:12', 'duty/2023Q4.txt'],
+    ['2023-12-01 03:12', 'fw/20/config.ini'],
+  ].map(([t, f]) => `<div class="rrow"><span class="t">${t}</span><a href="${B}${f}">${esc(f)}</a><span class="w">未知账号</span></div>`).join('');
+
+  return layout('文件', `<div class="page">
+  <div class="kicker">本层共享盘 · ATT-SRV01</div>
+  <h2>文件</h2>
+  <div class="say">已连接（只读）· 共 ${rows.length} 项</div>
+  <div class="dir">
+    <div class="dirrow hd"><span class="nm">名称</span><span class="sz">大小</span><span class="tm">修改日期</span></div>
+    ${rows.join('\n    ')}
+  </div>
+  <div class="note">根目录不给列索引，这里是从共享盘应用里打开的喵。</div>
+  <div class="recent">
+    <div class="recent-hd">最近访问 · 只保留三条</div>
+    ${recent}
+  </div>
+</div>`, s);
+}
+
+/* 共享盘目录索引：当年 autoindex 忘了关，就成了这种 ls 表 */
+function pageDir(id, s) {
+  const node = SHARE_DIRS.get(id);
   if (!node) return null;
-  const base = '/backroom/fw/';
+  const base = '/backroom/';
   const rows = [];
   for (const d of node.dirs || []) {
-    const t = FW.get(d);
-    rows.push(`<a class="dirrow" href="${base}${d}/"><span class="nm">${d}/</span><span class="sz">-</span><span class="tm">${(t && t.when) || ''}</span></a>`);
+    const t = SHARE_DIRS.get(id + '/' + d);
+    rows.push(`<a class="dirrow" href="${base}${id}/${d}/"><span class="nm">${esc(d)}/</span><span class="sz">-</span><span class="tm">${(t && t.when) || ''}</span></a>`);
   }
-  for (const [n, t] of node.files || []) {
-    rows.push(`<a class="dirrow" href="${base}${id ? id + '/' : ''}${encodeURIComponent(n)}"><span class="nm">${esc(n)}</span><span class="sz">${Buffer.byteLength(t)} B</span><span class="tm">${node.when || ''}</span></a>`);
+  for (const n of node.files || []) {
+    const t = SHARE_FILES.get(id + '/' + n) || '';
+    rows.push(`<a class="dirrow" href="${base}${id}/${encodeURIComponent(n)}"><span class="nm">${esc(n)}</span><span class="sz">${Buffer.byteLength(t)} B</span><span class="tm">${node.when || ''}</span></a>`);
   }
-  const total = node.declared != null ? node.declared : rows.length;
-  return layout('索引', `<div class="page">
-  <div class="kicker">索引 · ${base}${id ? id + '/' : ''}</div>
-  <h2>${id ? esc(id) : '固件'}</h2>
-  <div class="say">共 ${total} 项</div>
+  const up = id.includes('/')
+    ? `<a class="btn ghost" href="${base}${id.slice(0, id.lastIndexOf('/'))}/">← 上级目录</a>`
+    : '';
+  return layout('文件', `<div class="page">
+  ${crumb(id + '/')}
+  <h2>${esc(id.split('/').pop())}/</h2>
+  <div class="say">共 ${rows.length} 项</div>
   <div class="dir">
     <div class="dirrow hd"><span class="nm">名称</span><span class="sz">大小</span><span class="tm">时间</span></div>
     ${rows.join('\n    ')}
   </div>
   ${node.note ? `<div class="note">${esc(node.note)}</div>` : ''}
-  ${id ? `<div style="margin-top:22px"><a class="btn ghost" href="${base}">← 上级目录</a></div>` : ''}
+  ${up ? `<div style="margin-top:22px">${up}</div>` : ''}
 </div>`, s);
 }
 
@@ -643,7 +723,7 @@ function layout(title, body, s, bg) {
   const backdrop = bgFile
     ? `<div class="stagebg${title === '404' ? ' soft' : ''}" style="background-image:url('/assets/${bgFile}');background-position:${bgPos};filter:brightness(${bgLum}) saturate(${bgSat}) contrast(1.02)"></div><div class="veil"></div>`
     : '';
-  const cur = { '首页': '/', '关于本喵': '/about', '打卡': '/lobby', '工资单': '/lobby', '头像上传': '/lobby', '链接预览': '/lobby', '日志检索': '/lobby', '结局': '/end' }[title] || '';
+  const cur = { '首页': '/', '文件': '/files', '文件预览': '/files', '关于本喵': '/about', '打卡': '/lobby', '工资单': '/lobby', '头像上传': '/lobby', '链接预览': '/lobby', '日志检索': '/lobby', '结局': '/end' }[title] || '';
   const navLink = (t, h) => `<a class="link" href="${h}"${cur === h ? ' aria-current="page"' : ''}>${t}</a>`;
   return `<!doctype html><html lang="zh"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -716,6 +796,7 @@ ${backdrop}
 <nav>
   <div class="brand">残業</div>
   ${navLink('首页', '/')}
+  ${navLink('文件', '/files')}
   ${navLink('关于本喵', '/about')}
   ${navLink('打卡', '/lobby')}
   ${navLink('结局', '/end')}
@@ -1136,290 +1217,83 @@ function pageEnd(s) {
 
 /* ---------------- 第 1 关的材料 ---------------- */
 const ROBOTS = 'User-agent: *\nDisallow: /backroom/\nDisallow: /hr/\n# 本喵写的，别乱看喵\n';
-const NOTICE = [
-  '=== 打卡系统 临时用工 交接便签 ===',
-  '临时工号：',
-  '临时密码：',
-  '',
-  '-- 备注 --',
-  '这一栏本来是有的喵，本喵把它挪了个地方喵',
-  '新的那张在固件里：fw/20，清单数得出来是哪个号喵',
-  '过期的另外收着一张，别拿去打卡喵，机器会响，全楼都听得见喵',
-].join('\n');
+/* ---- SHARE-DATA-BEGIN（由 _story/_build.js 生成，勿手改）---- */
+/* 本层共享盘：按文档类型分目录，不是按年份。
+ * 根目录的 autoindex 被关了，「文件」页是按应用自己的索引渲染的。
+ * 带点的文件不在任何索引里，但真实存在。 */
+const SHARE_ROOT = ["readme.txt", "rules.txt", "todo.txt", "staff.txt", "secret.txt", "backup.txt", "pwd.txt", "notice.txt", "note.txt"];
 
-/* ---------------- backroom 里的“屎山” ----------------
- * 一堆没人清理的旧文件。爆破的人会先撞到这些，
- * 每一份都往“交接便签”上引一点，越往后越不对劲。
- * note.txt 与 notice.txt 是同一份：想到“便签”的人猜 note 也算对。 */
-const BACKROOM = new Map([
-  ['notice.txt', NOTICE],
-  ['note.txt', NOTICE],
-
-  ['readme.txt', [
-    '=== 新同事须知 v3 ===',
-    '（v1 和 v2 找不到了，别问）',
-    '',
-    '1. 打卡机坏了，坏了三年。报修单也是三年前那张。',
-    '2. 加班费按季度结，季度还没到。',
-    '3. 23:00 之后不要进 backroom。',
-    '4. 交接的东西都在 backroom 里，自己翻。',
-    '5. 有问题问前辈。',
-    '6. 固件在 fw 里，别删。那个目录的索引当年开过，忘了关。',
-    '',
-    '（前辈的工位空着，东西还在。别去坐。）',
-  ].join('\n')],
-
-  ['todo.txt', [
-    '[ ] 修打卡机（第 41 次）',
-    '[ ] 把交接便签收进抽屉 —— 说了三次了',
-    '[ ] 删掉 11 月的日志（课长说删，没说为什么）',
-    '[ ] 问前台，为什么夜里还有打卡记录，而且没有名字',
-    '[ ] fw/20 的清单第 13 行是坏的，修一下（说了两年）',
-    '[ ] 戒',
-  ].join('\n')],
-
-  ['notes.txt', [
-    '3:12  空调自己开了，26 度，和白天一样。',
-    '3:40  又有人打卡了。屏幕上看不到人。',
-    '      打卡机吐了一张便签出来，是空白的。',
-    '4:02  便签上的字要过一会儿才显出来。',
-    '      别急着扔。',
-  ].join('\n')],
-
-  ['staff.txt', [
-    '工号   姓名    状态',
-    '0001   课长    在岗',
-    '0002   前辈    离职（工位没收）',
-    '0003   前台    在岗（不戴工牌）',
-    '1042   ——      在岗',
-    '——     nomad   临时工',
-    '',
-    '本表共 5 人。',
-    '如果你数出 6 个，把表关掉。',
-  ].join('\n')],
-
-  ['backup.txt', [
-    '=== 交接便签（备份 · 2023-11-30）===',
-    '',
-    '临时工号：nomad',
-    '临时密码：neko2023',
-    '',
-    '密码每季度换一次，这张是过期的。',
-    '最新那张没放在这一层，本喵塞进固件里了。',
-    '拿过期的去打卡，机器会响，全楼都听得见。',
-  ].join('\n')],
-
-  // 注意：文件名里带 password / pass 的路径会被平台网关的 WAF 直接 403，
-  // 所以这里叫 pwd.txt，别改回去
-  ['pwd.txt', [
-    '你翻到这个名字，说明你看过的靶场比本喵吃过的饭多。',
-    '本喵没那么蠢。',
-    '',
-    '（在便签上。不在这个名字底下。）',
-  ].join('\n')],
-
-  ['secret.txt', [
-    '=== 内部备忘 · 阅后焚毁（没焚）===',
-    '',
-    '主营业务：加班。',
-    '客户：本公司。',
-    '营收：来自员工的加班费。',
-    '',
-    '加班费从来没有发过 ——',
-    '发出去，就等于承认它存在。',
-  ].join('\n')],
+const SHARE_DIRS = new Map([
+  ["duty", {"when":"2023-12-01 08:31","dirs":[],"files":["2021Q3.txt","2022Q2.txt","2023Q4.txt"]}],
+  ["handover", {"when":"2023-12-01 00:02","dirs":[],"files":["checklist.txt"]}],
+  ["repair", {"when":"2022-07-04 09:12","dirs":[],"files":["ATT-0031_2021-06-17.txt","AC_B_2022-07-03.txt"]}],
+  ["weekly", {"when":"2023-11-30 23:59","dirs":[],"files":["2022-W32.txt","2023-W48.txt"]}],
+  ["fw", {"when":"2023-12-01 00:07","dirs":["20","15","10"],"files":["README.txt","CHANGELOG.txt"]}],
+  ["fw/10", {"when":"2021-04-14 16:04","dirs":[],"files":["config.ini","oplog.log"]}],
+  ["fw/15", {"when":"2022-08-09 11:42","dirs":[],"files":["config.ini","oplog.log"]}],
+  ["fw/20", {"when":"2023-12-01 03:14","dirs":[],"files":["config.ini","nvram.map","oplog.log"],"note":"本目录索引由 cron 每小时刷新一次。最后一次刷新：03:14。"}],
 ]);
 
-/* ---------------- 固件目录 /backroom/fw/ ----------------
- * 2021 年调打卡机时开的 autoindex，忘了关。
- * 列表显示的是当年导出的「清单」，不是文件系统本身：
- * 第 13 行带一个控制字符，导出时被终端吃掉，
- * 所以真正那份凭据不在任何清单里 —— 只能自己拼 URL，
- * 或者在打卡页的「发一次」里敲进去。 */
-const FW = new Map([
-  ['', {
-    when: '2023-12-01 00:07', declared: 5,
-    files: [
-      ['CHANGELOG.txt', `=== 打卡机固件 变更记录 ===
-[10]  2021-04  初版。能打卡。加班时数会少算 4 分钟。
-[15]  2022-08  加了远程升级。加了 name 字段容错：读不到就写 NULL。
-[20]  2023-11  临时用工并进主固件，不再单独编译。
-               删除 clear_log。
-               删不掉。删完第二天记录会自己回来，条数一样。
-               20 目录里少一份，是固件自己吞的，别找了。`],
-      ['README.txt', `=== fw/ ===
-打卡机的固件，三个版本，按年份编号，不是版本号。
-10   2021  初版
-15   2022  远程升级（一次都没成功过）
-20   2023  临时用工并进主固件
-
-升级只能走串口，网口那根线是断的。
-别动 20。20 就是现在跑着的这一台。`],
-    ],
-    dirs: ['20', '15', '10'],
-  }],
-
-  ['10', {
-    when: '2021-04-14 16:02', files: [
-      ['000.txt', `# dump 000   bootloader v1.0
-000  BF 00 12 3A   EE 01 00 00     BL 1.0  boot ok
-010  00 00 00 00   00 00 00 00
-020  AA 55 AA 55   01 00 00 00     magic ok
-030  chk 0x1F2C  ok`],
-      ['001.txt', `# module: card_reader
-001  init ok   timeout=3000ms   retry=3
-002  读卡距离 3cm，超过就不读
-003  卡面脏了也读不出来
-     擦了三年，也没擦干净`],
-      ['002.txt', `# module: display
-LCD 128x32  亮度 3/8
-字库只有 GB2312
-生僻字显示成 □
-（所以名字里带生僻字的同事，记录上全是 □，分不清谁是谁）`],
-      ['003.txt', `# module: clock
-RTC 漂移 +4 分钟 / 月
-校时源：NTP 不通（网口是断的）
-结论：这台机器的时间永远慢一点，而且越走越慢。`],
-      ['004.txt', `# module: buzzer
-成功 1 长声 / 失败 3 短声
-静音跳线 JP2：出厂短接
-2021-06 有人把它拔了，一直没装回去
-（所以它其实会响，只是这几年没人听过）`],
-    ],
-  }],
-
-  ['15', {
-    when: '2022-08-09 11:40', files: [
-      ['000.txt', `# dump 000   bootloader v1.2
-000  BF 00 15 3A   EE 02 00 00     BL 1.2  boot ok
-010  升级口 串口 115200 8N1
-020  chk 0x2A71  ok`],
-      ['001.txt', `# module: remote_update
-001  服务端 http://10.0.0.9:8080/fw
-002  从没成功过一次（网口断的）
-003  每 6 小时重试
-004  重试计数 14,203（没人清过）`],
-      ['002.txt', `# module: name_field
-001  读不到工号时，name 写 NULL，不报错
-002  课长说这样"看起来干净一点"
-003  于是日志里多了一批没有名字的打卡`],
-      ['003.txt', `# module: log
-001  ring buffer 4096 条，满了覆盖最旧的
-002  只有一条覆盖不掉：slot 0
-003  slot 0 是出厂烧进去的，写保护`],
-      ['004.txt', `# 03:1x 的日志片段（不知道是谁导出来的）
-03:11:58  card   reader   ok
-03:12:00  name   NULL
-03:12:00  result OK
-03:12:01  print  slip`],
-      ['005.txt', `# 备注（导出的人写的）
-这份是唯一一份被导出过的日志。
-导出的人没留名字。
-文件的修改时间：03:14。`],
-    ],
-  }],
-
-  ['20', {
-    when: '2023-11-30 23:48', declared: 20,
-    note: '清单是当年用 cat 从机器里抄下来的。第 13 行带一个控制字符，终端会响一下，那一行就没了。别管它。',
-    files: [
-      ['000.txt', `# dump 000   bootloader v1.4
-000  BF 00 20 3A   EE 03 00 00     BL 1.4  boot ok
-010  串口 115200 8N1 / 网口 未连接
-020  chk 0x3D88  ok`],
-      ['001.txt', `# module: temp_worker（2023 并进主固件）
-001  临时工不写进 staff 表
-002  临时工的打卡不参与月度统计
-003  临时工的加班费不计提`],
-      ['002.txt', `# changelog 摘录
-001  v20 删除 clear_log 指令
-002  删除后，24 小时内条数会回到删除前
-003  条数一样，内容一样，时间戳变成删除那一刻`],
-      ['003.txt', `# issue 注
-"记录会自己回来" 报过 11 次。
-每次都是同一个人报的。
-那个人 2022 年就离职了。`],
-      ['004.txt', `# NVRAM 槽位表（20 版）
-slot 00      出厂参数（写保护）
-slot 01-11   日志 ring buffer
-slot 12      空
-slot 13      last_auth —— 为了"免登录"，明文存最后一次成功登录的凭据
-slot 14-19   补丁残留`],
-      ['005.txt', `# slot 00 里烧的是什么
-厂名、型号、序列号，还有一个 8 位日期。
-日期是 2019-03-11，比这台机器到货还早两年。`],
-      ['006.txt', `# 03:14 的日志（和 15 版那份逐字相同，除了版本号）
-03:11:58  card   reader   ok
-03:12:00  name   NULL
-03:12:00  result OK
-03:12:01  print  slip`],
-      ['007.txt', `# print slip
-滑轨走了 42mm，纸出来了，是空的。
-传感器说印过了。
-传感器不会撒谎，纸也不会。`],
-      ['008.txt', `# 字库 / 显示
-□ □ □ □ □ □      （六个字，认不出）
-这几年名字里带生僻字的人，加过三个。`],
-      ['009.txt', `# 网口
-PHY 无链路。
-插上网线也一样，另一头没插。
-那 remote_update 的 14000 次重试，全发给了自己。`],
-      ['010.txt', `# 蜂鸣器
-JP2 还是拔着的。
-有人把它插回去过一次，那天夜里机器响了一声。
-之后又被拔了。`],
-      ['011.txt', `# 空调联动（这一版新加的）
-室温 > 24℃ 时，机器会在 03:12 自行开机预热
-预热 40 秒
-没有人授权过这个功能。代码里的作者字段是空的。`],
-      ['012.txt', `# RTC
-漂移从 +4 分钟/月 变成 +4 分钟/天
-校时失败率 100%
-所以它现在慢多少，取决于它开了多久`],
-      ['014.txt', `# 尾巴
-014  FF FF FF FF   EOF
-（020 之后读出来全是 0，长度却还在涨）`],
-      ['015.txt', `# 补丁残留
-014-019 是 2023-12-01 凌晨写进去的，内容互不相同，都像日志。
-写它们的人不是本喵。`],
-      ['016.txt', `# 校验
-chk 0x3D88  ok
-重算一次：0x3D88
-重算第二次：0x3D89`],
-      ['017.txt', `# 注释
-// TODO: 把临时工的逻辑抽出去
-// TODO: 别在 print slip 里写死 42mm
-// TODO: 删掉 slot 13 的明文密码
-//（最后这条 TODO 是 2021 年写的）`],
-      ['018.txt', `# 注释
-// 如果你读到这里，说明你在用清单以外的方式翻这台机器
-// 那本喵也不装了
-// slot 13 就是你要的那张便签`],
-      ['019.txt', `019  00 00 00 00  00 00 00 00
-     00 00 00 00  00 00 00 00
-     （这一份是空的，占位用的）`],
-    ],
-  }],
+const SHARE_FILES = new Map([
+  ["readme.txt", "=== 新同事须知 v3 ===\n人事部 · 2023-01 修订\n\n一、工位\n    入职当天由前台分配，不得自行调换。\n    0002 号工位空置，物品保留，请勿使用。\n\n二、考勤\n    打卡机维护中，报修单已提交（R-2021-0617）。\n    维护期间以纸质签到为准，纸笔在前台。\n\n三、加班\n    加班费按季度结算。\n    加班需提前申请；未申请的加班不计入工时。\n\n四、文件\n    交接材料在 handover/、duty/、weekly/ 三个目录，\n    按年份排列，自行查阅。\n\n五、其他\n    你不需要记住同事的名字，系统里有。\n    23:00 之后请勿进入 backroom。\n\n---- v2 残留（已作废，勿参照）----\n六、如果听见有人在打卡，不要回头看。\n七、不要问第六条是谁写的。"],
+  ["rules.txt", "=== backroom 使用规则 ===\n（手写，贴在门内侧，胶带已经发黄）\n\n1. 灯坏了，别修。开着门就能看见。\n2. 里面没有窗户。你觉得有，那是走廊的反光。\n3. 如果在里面听见打卡机的声音，那是隔壁。\n4. 出来的时候把门带上。\n5. 不要在里面过夜。\n\n（第 5 条下面用铅笔补了一行：也不要待超过一小时。）\n\n（最下面还有一行，笔迹不一样：\n  带点的文件是给机器看的，人看不见。）"],
+  ["todo.txt", "[ ] 修打卡机（第 41 次）\n[ ] 把交接便签收进抽屉\n[ ] 问前台，为什么夜里还有打卡记录，而且没有名字\n[ ] 给 nomad 办入职（办到一半）\n[ ] 戒"],
+  ["staff.txt", "工号   姓名    状态\n0001   课长    在岗\n0002   前辈    离职（工位没收）\n0003   前台    在岗（不戴工牌）\n1042   ——      在岗\n——     nomad   临时工\n\n本表共 5 人。\n如果你数出 6 个，把表关掉。\n\n（本表每 24 小时自动重排一次，顺序不代表入职时间。）"],
+  ["secret.txt", "=== 内部备忘 · 阅后焚毁（没焚）===\n\n主营业务：加班。\n客户：本公司。\n营收：来自员工的加班费。\n\n人头费按「在岗记录」结算。\n只要机器还在打卡，工位上有没有人，不影响结算。\n\n所以机器不能修。\n所以记录不能删。\n\n加班费从来没有发过 ——\n发出去，就等于承认它存在。"],
+  ["backup.txt", "=== 交接便签（备份 · 2023-11-30）===\n\n工号：nomad\n密码：neko2023\n\n这张是过期的。\n最新那张没放在这一层，本喵塞进固件里了。\n拿过期的去打卡，机器会响，全楼都听得见。"],
+  ["pwd.txt", "你翻到这个名字，说明你看过的靶场比本喵吃过的饭多。\n本喵没那么蠢。\n\n（在便签上。不在这个名字底下。）"],
+  ["notice.txt", "=== 考勤系统 · 临时用工交接便签 ===\n工号：\n密码：\n\n（这一栏被本喵剪下来了。\n  去 fw 里找，20 那一版。\n  别问为什么不能用纸的，纸会被收走。）"],
+  ["note.txt", "=== 考勤系统 · 临时用工交接便签 ===\n工号：\n密码：\n\n（这一栏被本喵剪下来了。\n  去 fw 里找，20 那一版。\n  别问为什么不能用纸的，纸会被收走。）"],
+  ["duty/2021Q3.txt", "=== 夜班值班表 · 2021 Q3 ===\n制表  前台\n\n07-01    前辈   1/1\n07-08    前辈   1/1\n07-15    前辈   1/1\n07-22    前辈   1/1\n07-29    前辈   1/1\n08-05    前辈   1/1\n（中间略）\n09-09    前辈   1/1\n09-16    前辈   1/1\n         注：23:40 巡楼。二楼没人。机器响了三次，记录 0 条。\n09-23    前辈   1/1\n09-30    前辈   1/1\n\n（09-16 那行下面还有一行小字，被涂过又写上去的：\n  不是坏了。它在数。）"],
+  ["duty/2022Q2.txt", "=== 夜班值班表 · 2022 Q2 ===\n制表  本喵\n\n04-07    前辈   1/1\n04-14    前辈   1/1\n04-21    前辈   1/1\n04-28    前辈   1/1\n05-05    前辈   1/1\n05-12    前辈   1/1\n05-19    前辈   1/1\n05-26    前辈   0/1\n         注：没巡。走廊的灯自己亮了。\n06-02    前辈   1/1\n06-09    前辈   1/1\n06-16    前辈   1/1\n06-23    前辈   1/1\n06-30    前辈   1/1\n\n（06-17 那格是空的，因为那周没有 06-17。）\n（但是 06-17 早上，机器上多了一条记录。）"],
+  ["duty/2023Q4.txt", "=== 夜班值班表 · 2023 Q4 ===\n制表  本喵\n\n10-06    本喵   1/1\n10-13    本喵   1/1\n10-20    本喵   1/1\n10-27    本喵   1/1\n11-03    本喵   1/1\n11-10    本喵   1/1\n11-17    本喵   1/1\n11-24    本喵   1/1\n         注：下周开始没人排了。\n12-01    ——     1/1\n         注：03:14 巡楼。灯是开的。门是关的。\n\n（12-01 这行不是我写的。字是我的。）"],
+  ["handover/checklist.txt", "=== 交接清单 ===\n编制  本喵\n日期  2023-11-30\n\n[x] 门禁卡            -> 前台\n[x] 工位钥匙          -> 抽屉（钥匙在抽屉里）\n[x] 考勤机管理账号    -> 见固件\n[x] 加班费台账        -> 无（从来没有过）\n[ ] 打卡机密码        -> 不交接\n\n说明\n    机器会自己记住最后一次登录。\n    那个东西不在任何清单里。\n    带点的文件，索引看不见。\n\n    如果你数出来它少一份，别补。\n    补了它会醒。\n\n    （如果你看到这行，说明你翻得比课长仔细。\n      密码就在 fw/20，名字里有个点。）"],
+  ["repair/ATT-0031_2021-06-17.txt", "=== 设备报修单 ===\n编号      R-2021-0617\n设备      考勤机   资产号 ATT-0031\n位置      本层 backroom 门口\n报修人    前台\n日期      2021-06-17 09:22\n\n故障现象\n    打卡后不出纸，屏幕显示 OK。\n    偶尔连续响三声，没有任何记录。\n\n处理结果\n    ——（空）\n\n备注\n    已联系厂商。厂商查了序列号，说这台机器不在保修范围。\n    厂商原话：「这台机器不是我们卖的。」\n    再问，对方挂了。\n\n    单子挂了三年，一直没人签字。"],
+  ["repair/AC_B_2022-07-03.txt", "=== 设备报修单 ===\n编号      R-2022-0703\n设备      中央空调   分区 B（本层）\n报修人    课长\n日期      2022-07-03 10:41\n\n故障现象\n    凌晨自行启动，无法关闭。设定温度 26 度不变。\n\n处理结果\n    已检修，运行正常。\n\n备注\n    控制面板没有定时设置。\n    楼宇监控显示：启动时间 03:12，操作来源「本机」。\n    本层集中控制，机房那边说没动过。\n\n    检修之后照旧。"],
+  ["weekly/2022-W32.txt", "=== 周报 · 2022 第 32 周 ===\n提交人  前辈\n日期    2022-08-12\n\n本周完成\n1. 考勤机固件升级至 15 版（串口刷写，8/9 完成）\n2. 修改 name 字段处理逻辑：\n   读取失败时写 NULL，不再丢弃整条记录。\n   原因：课长反馈「日志少记，对不上人头」。\n3. 归档 2021 年的报修单\n\n下周计划\n1. 重配远程升级（网口故障未修复）\n\n问题与风险\n- 网口一直是断的，remote_update 重试了 14000 多次\n- 改完之后夜里出现大量无名字的打卡记录，已上报\n  课长回复：知道了，先这样\n\n（补充，非正式：改之前夜里是「响三声，不记录」。\n  改之后是「不响，但记录」。哪个更糟我说不清。）"],
+  ["weekly/2023-W48.txt", "=== 周报 · 2023 第 48 周 ===\n提交人  本喵\n日期    2023-11-28\n\n本周完成\n1. 考勤机固件 20 版部署（串口，11/30 23:48 完成）\n   变更：临时用工逻辑并入主固件\n   变更：删除 clear_log 指令（课长要求）\n2. 交接材料归档\n\n下周计划\n1. 无\n\n问题与风险\n- clear_log 执行后 24 小时内记录会恢复，条数一致，\n  时间戳变成执行删除的那一刻。课长已知悉，要求不再追查。\n- 本喵将于本月底离职。\n  工位不收拾，钥匙留在抽屉里。"],
+  ["fw/README.txt", "=== fw/ ===\n考勤机固件备份。三个版本，按年份编号，不是版本号。\n\n10   2021\n15   2022\n20   2023   <- 现役\n\n每个目录两份：\n    config.ini    串口与行为参数\n    oplog.log     刷写与运行日志\n\n20/ 多一份 nvram.map，是槽位表。\n\n升级只能走串口，网口那根线是断的。\n别动 20。20 就是现在跑着的这一台。"],
+  ["fw/CHANGELOG.txt", "=== 考勤机固件 变更记录 ===\n\n[10]  2021-04\n      初版。能打卡。\n      加班时数按整数分钟计算，每月少算 4 分钟。\n      name 读取失败 -> 丢弃整条记录。\n\n[15]  2022-08\n      远程升级（网口断，一次都没成功）。\n      name 读取失败 -> 写 NULL，不再丢弃。\n      课长说这样「看起来干净一点」。\n      改完之后，夜里的记录变多了。\n\n[20]  2023-11\n      临时用工并进主固件，不再单独编译。\n      clear_log 指令已删除。删不掉。\n      新增预热：03:12，40 秒，条件 室温 > 24 度。\n\n      20/ 目录索引里少一条，别找。\n      那是固件自己写的。"],
+  ["fw/10/config.ini", "[device]\nmodel   = ATT-0031\nserial  = 0000-0000-0031\nfw      = 1.0.4\nbaud    = 115200\n\n[behavior]\nname_on_fail = drop      ; 读不到名字 -> 丢弃整条记录\nbuzzer       = off       ; JP2 已拔出\nntp          = off\nclear_log    = enabled\n\n[limits]\nretry    = 3\ntimeout  = 3000"],
+  ["fw/10/oplog.log", "# oplog  v1.0.4\n2021-04-14 16:02:11  [INFO]  固件刷写开始  串口 115200 8N1\n2021-04-14 16:03:40  [INFO]  刷写完成  chk 0x1F2C\n2021-04-14 16:04:02  [INFO]  自检通过\n2021-04-15 08:58:31  [INFO]  card ok   name=0001\n2021-04-15 09:02:07  [INFO]  card ok   name=0003\n2021-06-17 09:21:03  [WARN]  card fail  err=READ_TIMEOUT\n2021-06-17 09:21:44  [WARN]  card fail  err=READ_TIMEOUT\n2021-06-17 09:22:10  [INFO]  报修单已提交  R-2021-0617\n2021-07-01 23:41:02  [INFO]  card ok   name=(empty)\n2021-07-01 23:41:02  [INFO]  name_on_fail=drop  -> 记录已丢弃\n2021-09-16 23:40:55  [INFO]  card ok   name=(empty)\n2021-09-16 23:40:55  [INFO]  name_on_fail=drop  -> 记录已丢弃\n2021-09-16 23:40:58  [INFO]  card ok   name=(empty)\n2021-09-16 23:40:58  [INFO]  name_on_fail=drop  -> 记录已丢弃\n2021-09-16 23:41:01  [INFO]  card ok   name=(empty)\n2021-09-16 23:41:01  [INFO]  name_on_fail=drop  -> 记录已丢弃\n# --- 日志结束 ---"],
+  ["fw/15/config.ini", "[device]\nmodel   = ATT-0031\nserial  = 0000-0000-0031\nfw      = 1.5.2\nbaud    = 115200\n\n[behavior]\nname_on_fail = null      ; 2022-08 变更：写 NULL，不再丢弃\nbuzzer       = off       ; JP2 已拔出\nntp          = off\nclear_log    = enabled\nremote       = on        ; 10.0.0.9:8080\n\n[limits]\nretry    = 3\ntimeout  = 3000"],
+  ["fw/15/oplog.log", "# oplog  v1.5.2\n2022-08-09 11:40:22  [INFO]  固件刷写开始\n2022-08-09 11:41:55  [INFO]  刷写完成  chk 0x2A71\n2022-08-09 11:42:10  [INFO]  config: name_on_fail = null\n2022-08-10 03:12:00  [INFO]  card ok   name=NULL  -> recorded\n2022-08-11 03:12:00  [INFO]  card ok   name=NULL  -> recorded\n2022-08-12 03:12:00  [INFO]  card ok   name=NULL  -> recorded\n2022-08-13 03:12:00  [INFO]  card ok   name=NULL  -> recorded\n2022-08-14 03:12:00  [INFO]  card ok   name=NULL  -> recorded\n2022-09-01 03:12:00  [INFO]  card ok   name=NULL  -> recorded\n2022-09-01 03:12:00  [WARN]  ring buffer 使用率 91%\n2022-12-30 23:59:59  [WARN]  remote_update  retry=14003  fail\n# --- 日志结束 ---\n# 说明：03:12 那批记录，工号栏是空的，姓名栏是 NULL\n#       导出的 CSV 里，它们会显示成一行逗号"],
+  ["fw/20/config.ini", "[device]\nmodel   = ATT-0031\nserial  = 0000-0000-0031\nfw      = 2.0.1\nbaud    = 115200\n\n[behavior]\nname_on_fail = null\ntemp_worker  = inline\nclear_log    = disabled\npreheat      = 03:12 / 40s / if temp > 24\nauthor       =\n\n[limits]\nretry    = 3\ntimeout  = 3000"],
+  ["fw/20/nvram.map", "# nvram.map  v2.0.1\n# 偏移      用途                    备注\n00          出厂参数                写保护\n01-11       日志 ring buffer        4096 条，满了覆盖最旧\n12          (空)\n13          last_auth               *\n14-19       补丁残留                2023-12-01 写入\n\n# * 13 号槽位初始化时为空。\n#   它不应该有数据。它从来没有过登录。\n#   现在它有。"],
+  ["fw/20/oplog.log", "# oplog  v2.0.1\n2023-11-30 23:48:03  [INFO]  固件刷写开始  串口 115200 8N1\n2023-11-30 23:49:31  [INFO]  刷写完成  chk 0x3D88\n2023-11-30 23:49:33  [INFO]  temp_worker 已并入主固件\n2023-11-30 23:49:34  [INFO]  clear_log 指令已删除\n2023-11-30 23:49:35  [INFO]  preheat 已启用\n2023-12-01 03:11:58  [INFO]  card  reader  ok\n2023-12-01 03:12:00  [INFO]  name  NULL  -> recorded\n2023-12-01 03:12:00  [INFO]  result  OK\n2023-12-01 03:12:01  [INFO]  print   slip  42mm\n2023-12-01 03:12:07  [WARN]  室温 26.0C  预热启动\n2023-12-01 03:12:47  [INFO]  预热结束\n2023-12-01 03:14:00  [INFO]  last_auth  写入 slot 13\n2023-12-01 03:14:02  [INFO]  keepalive  on\n2023-12-01 03:14:07  [INFO]  slot 13 导出 -> .auth.bak\n2023-12-01 03:14:08  [INFO]  slot 14-19 写入 (6 条)\n2023-12-01 03:14:09  [WARN]  系统时间校正失败  改用本地时钟\n2023-12-01 03:14:10  [INFO]  --- 日志结束 ---\n\n# --- 以下为后续追加 ---\n2024-12-01 03:14:00  [INFO]  keepalive  ok\n2025-12-01 03:14:00  [INFO]  keepalive  ok\n2026-12-01 03:14:00  [INFO]  keepalive  ok\n# uptime 1095d   时钟：2023-11-28 03:15:47"],
+  ["fw/20/.auth.bak", "=== .auth.bak ===\n源        NVRAM slot 13\n导出      2023-12-01 03:14:07\nuser      nomad\npass      neko2024\nkeepalive on\n\nnomad 不是人名。\n系统里没有对应档案，没有入职日期。\n它一直在这儿。每次有人来，就用这个名字。"],
 ]);
 
-/* 不在任何清单里、但机器里确实存在的那一份 */
-const FW_HIDDEN = new Map([
-  ['20/013.txt', `=== NVRAM slot 13 · last_auth ===
-写入时间  2023-12-01 03:14
-user      nomad
-pass      neko2024
-keepalive on
-
-（机器为了"免登录"，把最后一次成功登录的凭据明文存着。
-  本喵提醒过三次，没人理。
-  现在它自己把这张便签印出来了。）`],
+const SHARE_TIME = new Map([
+  ["readme.txt", "2023-01-09 10:12"],
+  ["rules.txt", "2021-07-02 23:58"],
+  ["todo.txt", "2023-11-30 23:41"],
+  ["staff.txt", "2023-12-01 08:30"],
+  ["secret.txt", "2023-11-29 01:07"],
+  ["backup.txt", "2023-11-30 23:52"],
+  ["pwd.txt", "2022-03-14 15:22"],
+  ["notice.txt", "2023-11-30 23:55"],
+  ["note.txt", "2023-11-30 23:55"],
+  ["duty/2021Q3.txt", "2021-10-01 09:12"],
+  ["duty/2022Q2.txt", "2022-07-01 09:03"],
+  ["duty/2023Q4.txt", "2023-12-01 08:29"],
+  ["handover/checklist.txt", "2023-11-30 23:58"],
+  ["repair/ATT-0031_2021-06-17.txt", "2021-06-17 09:22"],
+  ["repair/AC_B_2022-07-03.txt", "2022-07-04 09:12"],
+  ["weekly/2022-W32.txt", "2022-08-12 18:40"],
+  ["weekly/2023-W48.txt", "2023-11-28 19:02"],
+  ["fw/README.txt", "2023-11-30 23:44"],
+  ["fw/CHANGELOG.txt", "2023-11-30 23:45"],
+  ["fw/10/config.ini", "2021-04-14 16:04"],
+  ["fw/10/oplog.log", "2021-09-17 08:00"],
+  ["fw/15/config.ini", "2022-08-09 11:42"],
+  ["fw/15/oplog.log", "2022-12-31 00:00"],
+  ["fw/20/config.ini", "2023-11-30 23:49"],
+  ["fw/20/nvram.map", "2023-11-30 23:50"],
+  ["fw/20/oplog.log", "2026-12-01 03:14"],
+  ["fw/20/.auth.bak", "2023-12-01 03:14"],
 ]);
-
-const FW_FILES = new Map();
-for (const [d, v] of FW) {
-  for (const [n, t] of v.files || []) FW_FILES.set((d ? d + '/' : '') + n, t);
-}
-
+/* ---- SHARE-DATA-END ---- */
 /* ---------------- 工资单数据 ---------------- */
 const PAYSLIPS = {
   1042: { id: 1042, name: 'NOMAD（本喵）', base: '210,000', paid: '80,000', note: '差额：公司规定喵' },
@@ -1549,24 +1423,27 @@ async function handle(req, res) {
     uptime: Math.round(process.uptime()),
     node: process.version,
   }, null, 2), 200, 'application/json; charset=utf-8');
+  if (p === '/files' || p === '/files/') return send(res, pageFiles(s));
   if (p === '/robots') { res.writeHead(302, { Location: '/robots.txt' }); return res.end(); }
   if (p === '/robots.txt') return send(res, ROBOTS, 200, 'text/plain; charset=utf-8');
   // 固件目录：唯一的 autoindex（当年调试时开的，忘了关）
-  if (p === '/backroom/fw' || p === '/backroom/fw/') return send(res, pageFw('', s));
-  if (p.startsWith('/backroom/fw/')) {
-    let sub = '';
-    try { sub = decodeURIComponent(p.slice('/backroom/fw/'.length)); } catch (_) { sub = ''; }
-    sub = sub.replace(/\/+$/, '');
-    if (FW_HIDDEN.has(sub)) return send(res, FW_HIDDEN.get(sub), 200, 'text/plain; charset=utf-8');
-    if (FW_FILES.has(sub)) return send(res, FW_FILES.get(sub), 200, 'text/plain; charset=utf-8');
-    const dirPage = pageFw(sub, s);
-    if (dirPage) return send(res, dirPage);
-    // 清单里没有、文件也不在 → 落到 404，让爆破的人知道这一份真的不存在
-  }
+  // backroom 的子目录：根目录的索引被关了，下面的没关（当年忘了）
   if (p.startsWith('/backroom/')) {
-    let sub = p.slice('/backroom/'.length);
-    try { sub = decodeURIComponent(sub); } catch (_) { sub = ''; }
-    if (BACKROOM.has(sub)) return send(res, BACKROOM.get(sub), 200, 'text/plain; charset=utf-8');
+    let sub = '';
+    try { sub = decodeURIComponent(p.slice('/backroom/'.length)); } catch (_) { sub = ''; }
+    sub = sub.replace(/^\/+|\/+$/g, '');
+    if (sub) {
+      // 带点的文件也在这儿：它不在任何索引里，但真实存在
+      if (SHARE_FILES.has(sub)) {
+        const t = SHARE_FILES.get(sub);
+        // ?raw 拿原样（给 curl / 脚本用），默认走站内预览
+        if (url.searchParams.has('raw')) return send(res, t, 200, 'text/plain; charset=utf-8');
+        return send(res, pageFile(sub, t, s));
+      }
+      const dirPage = pageDir(sub, s);
+      if (dirPage) return send(res, dirPage);
+      // 目录和文件都不存在 → 落到 404，让爆破的人知道这一份真的没有
+    }
   }
 
   // robots 里列出的两个目录：目录确实存在（403 而不是 404），但都不给列索引
@@ -1575,8 +1452,9 @@ async function handle(req, res) {
     return send(res, layout('403', `<div class="page">
   <div class="kicker">403 · FORBIDDEN</div>
   <h2>目录不给列喵</h2>
-  <div class="say">这个目录是有的喵，只是本喵没开索引喵（有一个子目录忘关了喵）</div>
+  <div class="say">根目录不给列喵，从「文件」里点进去喵</div>
   ${respBox('GET', req.url, 403, rid)}
+  <div style="margin-top:22px"><a class="btn ghost" href="/files">打开共享盘</a></div>
 </div>`, s), 403, 'text/html; charset=utf-8',
       { 'X-Request-Id': rid, 'X-Server': 'nomad-daily/1.2' });
   }
