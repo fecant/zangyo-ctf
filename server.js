@@ -621,7 +621,7 @@ function crumb(rel) {
 /* 文本文件预览：共享盘里点开一个 txt 的样子（?raw 可拿原样） */
 function pageFile(rel, text, s) {
   const t = SHARE_TIME.get(rel) || '';
-  return layout('文件', `<div class="page">
+  return layout('公司目录', `<div class="page">
   ${crumb(rel)}
   <h2>${esc(rel.split('/').pop())}</h2>
   <div class="say">${Buffer.byteLength(text)} B${t ? ' · ' + t : ''}</div>
@@ -648,9 +648,9 @@ function pageFiles(s) {
     ['2023-12-01 03:12', 'fw/20/config.ini'],
   ].map(([t, f]) => `<div class="rrow"><span class="t">${t}</span><a href="${B}${f}">${esc(f)}</a><span class="w">未知账号</span></div>`).join('');
 
-  return layout('文件', `<div class="page">
+  return layout('公司目录', `<div class="page">
   <div class="kicker">本层共享盘 · ATT-SRV01</div>
-  <h2>文件</h2>
+  <h2>公司目录</h2>
   <div class="say">已连接（只读）· 共 ${rows.length} 项</div>
   <div class="dir">
     <div class="dirrow hd"><span class="nm">名称</span><span class="sz">大小</span><span class="tm">修改日期</span></div>
@@ -681,7 +681,7 @@ function pageDir(id, s) {
   const up = id.includes('/')
     ? `<a class="btn ghost" href="${base}${id.slice(0, id.lastIndexOf('/'))}/">← 上级目录</a>`
     : '';
-  return layout('文件', `<div class="page">
+  return layout('公司目录', `<div class="page">
   ${crumb(id + '/')}
   <h2>${esc(id.split('/').pop())}/</h2>
   <div class="say">共 ${rows.length} 项</div>
@@ -723,7 +723,7 @@ function layout(title, body, s, bg) {
   const backdrop = bgFile
     ? `<div class="stagebg${title === '404' ? ' soft' : ''}" style="background-image:url('/assets/${bgFile}');background-position:${bgPos};filter:brightness(${bgLum}) saturate(${bgSat}) contrast(1.02)"></div><div class="veil"></div>`
     : '';
-  const cur = { '首页': '/', '文件': '/files', '文件预览': '/files', '关于本喵': '/about', '打卡': '/lobby', '工资单': '/lobby', '头像上传': '/lobby', '链接预览': '/lobby', '日志检索': '/lobby', '结局': '/end' }[title] || '';
+  const cur = { '首页': '/', '公司目录': '/files', '关于本喵': '/about', '打卡': '/lobby', '工资单': '/lobby', '头像上传': '/lobby', '链接预览': '/lobby', '日志检索': '/lobby', '结局': '/end' }[title] || '';
   const navLink = (t, h) => `<a class="link" href="${h}"${cur === h ? ' aria-current="page"' : ''}>${t}</a>`;
   return `<!doctype html><html lang="zh"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -796,7 +796,7 @@ ${backdrop}
 <nav>
   <div class="brand">残業</div>
   ${navLink('首页', '/')}
-  ${navLink('文件', '/files')}
+  ${navLink('公司目录', '/files')}
   ${navLink('关于本喵', '/about')}
   ${navLink('打卡', '/lobby')}
   ${navLink('结局', '/end')}
@@ -1452,7 +1452,7 @@ async function handle(req, res) {
     return send(res, layout('403', `<div class="page">
   <div class="kicker">403 · FORBIDDEN</div>
   <h2>目录不给列喵</h2>
-  <div class="say">根目录不给列喵，从「文件」里点进去喵</div>
+  <div class="say">根目录不给列喵，从「公司目录」里点进去喵</div>
   ${respBox('GET', req.url, 403, rid)}
   <div style="margin-top:22px"><a class="btn ghost" href="/files">打开共享盘</a></div>
 </div>`, s), 403, 'text/html; charset=utf-8',
