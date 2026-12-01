@@ -222,7 +222,7 @@ nav .right{margin-left:auto;display:flex;gap:12px;align-items:center}
 h1.big{font-size:clamp(74px,11.4vw,176px);line-height:.86;letter-spacing:-.045em;font-weight:800}
 .lead{margin-top:56px;max-width:520px;color:#b4b4b4;font-size:15px;line-height:1.8}
 .lead em{color:#e9e9e9;font-style:normal}
-.actions{margin-top:34px;display:flex;gap:14px;align-items:center}
+.actions{margin-top:34px;display:flex;flex-wrap:wrap;gap:14px;row-gap:14px;align-items:center}
 .actions .plain{font-size:12.5px;letter-spacing:.06em;color:#c9c9c9;display:flex;gap:9px;align-items:center}
 .dot{width:26px;height:26px;border-radius:50%;border:1px solid #4a4a4a;display:grid;place-items:center;font-size:9px}
 .scroll{margin-top:52px;font-size:12.5px;color:var(--dim);display:flex;gap:10px;align-items:center}
@@ -332,9 +332,14 @@ ul.list li span.id{color:var(--dim);font-family:ui-monospace,Menlo,monospace;fon
 
 /* 目录索引（固件目录那种 ls 出来的表） */
 .dir{margin-top:16px;border-top:1px solid #1e1e1e}
-.dirrow{display:flex;align-items:baseline;gap:14px;padding:9px 2px;border-bottom:1px solid #1e1e1e;
+.dirrow{position:relative;display:flex;align-items:baseline;gap:14px;padding:9px 2px;border-bottom:1px solid #1e1e1e;
   font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:#dcdcdc;text-decoration:none}
-.dirrow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 行首那条 2px 的竖线：平时缩着，指到才长出来 */
+.dirrow::before{content:"";position:absolute;left:-11px;top:7px;bottom:7px;width:2px;background:#e8e8e8;
+  opacity:0;transform:scaleY(.35);transform-origin:50% 50%;
+  transition:opacity var(--m-dur-2) var(--m-ease-out),transform var(--m-dur-3) var(--m-ease-glide)}
+.dirrow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  transition:transform var(--m-dur-3) var(--m-ease-glide)}
 .dirrow .sz{flex:0 0 auto;width:76px;text-align:right;color:var(--dim)}
 .dirrow .tm{flex:0 0 auto;width:132px;text-align:right;color:var(--dim)}
 .dirrow.hd{color:#8d8d8d;font-size:10.5px;letter-spacing:.14em;padding-bottom:6px}
@@ -451,12 +456,42 @@ h1.big .ch{display:inline-block}
   .hero .scroll{animation:m-fade var(--m-dur-4) var(--m-ease-out) var(--m-d-6) both}
 }
 
-/* 内页首访入场：只在该路径第一次进入时播（JS 加 .enter-page），
-   提交后整页重载不会重播；只碰头部三件，.panel 的磨砂不做 transform */
+/* 内页入场：首访该路径播完整阶梯（.enter-page），站内切页只留一拍（.short-enter），
+   历史回退零入场。.panel 自己带 backdrop-filter，动它的 transform 会重建 backdrop root，
+   所以面板框先立住，只动它里面的行——内容一格一格填进来，像机器在开机自检 */
 @media (prefers-reduced-motion:no-preference){
   html.enter-page .page > .kicker{animation:m-rise-sm var(--m-dur-4) var(--m-ease-glide) var(--m-d-1) both}
   html.enter-page .page > h2{animation:m-rise-xl var(--m-dur-6) var(--m-ease-glide) var(--m-d-2) both}
   html.enter-page .page > .say{animation:m-rise var(--m-dur-5) var(--m-ease-glide) var(--m-d-3) both}
+  /* 目录 / 子目录 / 最近访问：一行一行抽上来，像真在列文件 */
+  html.enter-page .page > .dir .dirrow,
+  html.enter-page .page > .recent .rrow{animation:m-rise-sm var(--m-dur-4) var(--m-ease-glide) both;
+    animation-delay:calc(var(--m-line-stagger)*var(--i,0) + var(--m-d-2))}
+  /* 面板本体只做 opacity（.panel 带 backdrop-filter，动 transform 会让磨砂失效） */
+  html.enter-page .page > .panel{animation:m-fade var(--m-dur-5) var(--m-ease-out) var(--m-d-3) both}
+  /* 面板里的每一行 */
+  html.enter-page .page > .panel .row > *{animation:m-rise-sm var(--m-dur-4) var(--m-ease-glide) both;
+    animation-delay:calc(var(--m-stagger)*var(--i,0) + var(--m-d-4))}
+  .page > .panel .row > *:nth-child(2){--i:1}
+  .page > .panel .row > *:nth-child(3){--i:2}
+  .page > .panel .row > *:nth-child(4){--i:3}
+  html.enter-page .page > .trace{animation:m-fade var(--m-dur-5) var(--m-ease-out) var(--m-d-5) both}
+  html.enter-page .page > .panel .note,
+  html.enter-page .page > .panel .tagline{animation:m-fade var(--m-dur-5) var(--m-ease-out) var(--m-d-5) both}
+  /* 页底零碎：比正文晚半拍收尾 */
+  html.enter-page .page > .tipbar,
+  html.enter-page .page > .parts,
+  html.enter-page .page > .file,
+  html.enter-page .page > .crumb{animation:m-rise-sm var(--m-dur-5) var(--m-ease-glide) var(--m-d-4) both}
+
+  /* 站内切页：压成一拍 240ms，够有生气又不至于每次提交都等一场演出 */
+  html.short-enter .page > .kicker,
+  html.short-enter .page > h2,
+  html.short-enter .page > .say,
+  html.short-enter .page > .dir .dirrow,
+  html.short-enter .page > .recent .rrow,
+  html.short-enter .page > .panel .row > *,
+  html.short-enter .page > .tipbar{animation:m-rise-sm var(--m-dur-3) var(--m-ease-out) var(--m-d-1) both}
 }
 /* 打印与"动画不跑"的环境兜底：入场动画一旦停摆，fill:both 会让元素停在 opacity:0 */
 @media print{*{animation:none!important;transition:none!important}}
@@ -534,15 +569,25 @@ pre.out.fresh::after{content:"";position:absolute;inset:0;pointer-events:none;
    只保留按压反馈 ↓ */
 
 /* 10. 悬停态只给真指针设备；触屏用 :active 换同等强度的回执 */
+nav a.link{position:relative}
+nav a.link::after{content:"";position:absolute;left:0;right:0;bottom:-7px;height:1px;background:currentColor;
+  opacity:.5;transform:scaleX(0);transform-origin:0 50%;
+  transition:transform var(--m-dur-3) var(--m-ease-glide)}
+nav a.link[aria-current]{color:#fff}
+nav a.link[aria-current]::after{transform:scaleX(1)}
 @media (hover:hover) and (pointer:fine){
   nav a.link:hover{color:#fff}
-nav a.link[aria-current]{color:#fff;position:relative}
-nav a.link[aria-current]::after{content:"";position:absolute;left:0;right:0;bottom:-7px;height:1px;background:currentColor;opacity:.5}
+  nav a.link:hover::after{transform:scaleX(1)}
   .btn.solid:hover{background:#e2e2e2}
   .btn.ghost:hover{border-color:#6a6a6a;color:#fff}
   a.card:hover{background:#111}
+  a.card:hover .t{color:#fff}
   .tipcard:hover{border-left-color:#6a6a6a}
   ul.list li:hover{background:#0f0f0f}
+  /* 目录行：左边亮一条，文件名轻轻往右让一步，指哪行一目了然 */
+  a.dirrow:hover{background:#0f0f0f;color:#fff}
+  a.dirrow:hover .nm{transform:translate3d(4px,0,0)}
+  a.dirrow:hover::before{opacity:.85;transform:scaleY(1)}
 }
 /* iOS 不对非链接/非按钮元素派发 :active，所以 .tipcard（一个 div）只能静态兜底，
    不做状态切换；a / button 的 :active 在 iOS 上正常 */
@@ -643,24 +688,24 @@ function pageFiles(s) {
   const dirs = [...SHARE_DIRS.keys()].filter((k) => k.indexOf('/') < 0).sort();
   for (const d of dirs) {
     const n = SHARE_DIRS.get(d);
-    rows.push(`<a class="dirrow" href="${B}${d}/"><span class="nm">${esc(d)}/</span><span class="sz">${(n.files || []).length + (n.dirs || []).length} 项</span><span class="tm">${n.when}</span></a>`);
+    rows.push(`<a class="dirrow" href="${B}${d}/" style="--i:${rows.length}"><span class="nm">${esc(d)}/</span><span class="sz">${(n.files || []).length + (n.dirs || []).length} 项</span><span class="tm">${n.when}</span></a>`);
   }
   for (const f of SHARE_ROOT.slice().sort()) {
     const t = SHARE_FILES.get(f) || '';
-    rows.push(`<a class="dirrow" href="${B}${encodeURIComponent(f)}"><span class="nm">${esc(f)}</span><span class="sz">${Buffer.byteLength(t)} B</span><span class="tm">${SHARE_TIME.get(f) || ''}</span></a>`);
+    rows.push(`<a class="dirrow" href="${B}${encodeURIComponent(f)}" style="--i:${rows.length}"><span class="nm">${esc(f)}</span><span class="sz">${Buffer.byteLength(t)} B</span><span class="tm">${SHARE_TIME.get(f) || ''}</span></a>`);
   }
   const recent = [
     ['2023-12-01 03:14', 'fw/20/oplog.log'],
     ['2023-12-01 03:12', 'duty/2023Q4.txt'],
     ['2023-12-01 03:12', 'fw/20/config.ini'],
-  ].map(([t, f]) => `<div class="rrow"><span class="t">${t}</span><a href="${B}${f}">${esc(f)}</a><span class="w">未知账号</span></div>`).join('');
+  ].map(([t, f], i) => `<div class="rrow" style="--i:${i}"><span class="t">${t}</span><a href="${B}${f}">${esc(f)}</a><span class="w">未知账号</span></div>`).join('');
 
   return layout('公司目录', `<div class="page narrow">
   <div class="kicker">本层共享盘 · ATT-SRV01</div>
   <h2>公司目录</h2>
   <div class="say">已连接（只读）· 共 ${rows.length} 项</div>
   <div class="dir">
-    <div class="dirrow hd"><span class="nm">名称</span><span class="sz">大小</span><span class="tm">修改日期</span></div>
+    <div class="dirrow hd" style="--i:-1"><span class="nm">名称</span><span class="sz">大小</span><span class="tm">修改日期</span></div>
     ${rows.join('\n    ')}
   </div>
   <div class="note">根目录不给列索引，这里是从共享盘应用里打开的喵。</div>
@@ -679,11 +724,11 @@ function pageDir(id, s) {
   const rows = [];
   for (const d of node.dirs || []) {
     const t = SHARE_DIRS.get(id + '/' + d);
-    rows.push(`<a class="dirrow" href="${base}${id}/${d}/"><span class="nm">${esc(d)}/</span><span class="sz">-</span><span class="tm">${(t && t.when) || ''}</span></a>`);
+    rows.push(`<a class="dirrow" href="${base}${id}/${d}/" style="--i:${rows.length}"><span class="nm">${esc(d)}/</span><span class="sz">-</span><span class="tm">${(t && t.when) || ''}</span></a>`);
   }
   for (const n of node.files || []) {
     const t = SHARE_FILES.get(id + '/' + n) || '';
-    rows.push(`<a class="dirrow" href="${base}${id}/${encodeURIComponent(n)}"><span class="nm">${esc(n)}</span><span class="sz">${Buffer.byteLength(t)} B</span><span class="tm">${node.when || ''}</span></a>`);
+    rows.push(`<a class="dirrow" href="${base}${id}/${encodeURIComponent(n)}" style="--i:${rows.length}"><span class="nm">${esc(n)}</span><span class="sz">${Buffer.byteLength(t)} B</span><span class="tm">${node.when || ''}</span></a>`);
   }
   const up = id.includes('/')
     ? `<a class="btn ghost" href="${base}${id.slice(0, id.lastIndexOf('/'))}/">← 上级目录</a>`
@@ -693,7 +738,7 @@ function pageDir(id, s) {
   <h2>${esc(id.split('/').pop())}/</h2>
   <div class="say">共 ${rows.length} 项</div>
   <div class="dir">
-    <div class="dirrow hd"><span class="nm">名称</span><span class="sz">大小</span><span class="tm">时间</span></div>
+    <div class="dirrow hd" style="--i:-1"><span class="nm">名称</span><span class="sz">大小</span><span class="tm">时间</span></div>
     ${rows.join('\n    ')}
   </div>
   ${node.note ? `<div class="note">${esc(node.note)}</div>` : ''}
@@ -803,7 +848,6 @@ ${backdrop}
 <nav>
   <div class="brand">残業</div>
   ${navLink('首页', '/')}
-  ${navLink('公司目录', '/files')}
   ${navLink('关于本喵', '/about')}
   ${navLink('打卡', '/lobby')}
   ${navLink('结局', '/end')}
@@ -838,6 +882,7 @@ function pageHome(s) {
     </p>
     <div class="actions">
       <a class="btn solid" href="/lobby">开始受苦</a>
+      <a class="btn ghost" href="/files">公司目录</a>
       <a class="plain" href="/about"><span class="dot">▶</span>先看看说明</a>
     </div>
     <div class="scroll">↓ 往下拉喵</div>
