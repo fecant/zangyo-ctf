@@ -250,6 +250,12 @@ footer{padding:40px 0 60px;color:var(--dim);font-size:11.5px;letter-spacing:.04e
 .jp{margin-top:46px;padding-top:28px;border-top:1px solid #242424;font-size:25px;line-height:1.85;color:#fff;
   letter-spacing:.02em;font-weight:700}
 .page{padding:34px 0 80px;max-width:880px}
+/* 共享盘页：内容压到左边，把画面右侧留给人；再垫一层局部暗场，别让烟头亮斑吃掉日期列 */
+.page.narrow{max-width:672px;position:relative}
+.page.narrow .dirrow .tm,.page.narrow .dirrow .sz{color:#a6a6a6}
+.page.narrow:before{content:"";position:absolute;z-index:-1;top:-46px;bottom:-56px;left:-56px;right:-176px;
+  background:linear-gradient(90deg,rgba(13,13,13,.82) 0%,rgba(13,13,13,.74) 62%,rgba(13,13,13,.5) 84%,rgba(13,13,13,0) 100%);
+  pointer-events:none}
 .kicker{font-size:10.5px;letter-spacing:.2em;color:#9a9a9a}
 .page h2{font-size:clamp(30px,4vw,46px);letter-spacing:-.02em;font-weight:800;margin:10px 0 0}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
@@ -338,7 +344,7 @@ a.dirrow{color:#e4e4e4}
 @media (max-width:640px){.dirrow{font-size:11.5px;gap:10px}.dirrow .tm{display:none}}
 
 /* 文件预览（共享盘里点开一个 txt 的样子） */
-.file{margin:18px 0 0;padding:20px 22px;border:1px solid #1e1e1e;background:rgba(255,255,255,.022);
+.file{margin:18px 0 0;padding:20px 22px;border:1px solid #1e1e1e;background:rgba(9,9,9,.58);
   font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.85;
   color:#d4d4d4;white-space:pre;overflow-x:auto;tab-size:4}
 @media (max-width:640px){.file{font-size:11px;padding:14px 14px;line-height:1.7}}
@@ -578,6 +584,7 @@ const PAGE_BG = {
   '头像上传': ['stage3.jpg', '58% 40%', 1],
   '链接预览': ['stage4.jpg', '50% 30%', 1],
   '日志检索': ['stage5b.jpg', '50% 28%', 1.02, .96],
+  '公司目录': ['share.jpg', '68% 40%', 1.06, 1.06],
   '关于本喵': ['about.jpg', '50% 34%', .96],
   '结局': ['endbg.jpg', '50% 44%', .98],
   '404': ['404.jpg', '46% 30%', .96, .98],
@@ -621,7 +628,7 @@ function crumb(rel) {
 /* 文本文件预览：共享盘里点开一个 txt 的样子（?raw 可拿原样） */
 function pageFile(rel, text, s) {
   const t = SHARE_TIME.get(rel) || '';
-  return layout('公司目录', `<div class="page">
+  return layout('公司目录', `<div class="page narrow">
   ${crumb(rel)}
   <h2>${esc(rel.split('/').pop())}</h2>
   <div class="say">${Buffer.byteLength(text)} B${t ? ' · ' + t : ''}</div>
@@ -648,7 +655,7 @@ function pageFiles(s) {
     ['2023-12-01 03:12', 'fw/20/config.ini'],
   ].map(([t, f]) => `<div class="rrow"><span class="t">${t}</span><a href="${B}${f}">${esc(f)}</a><span class="w">未知账号</span></div>`).join('');
 
-  return layout('公司目录', `<div class="page">
+  return layout('公司目录', `<div class="page narrow">
   <div class="kicker">本层共享盘 · ATT-SRV01</div>
   <h2>公司目录</h2>
   <div class="say">已连接（只读）· 共 ${rows.length} 项</div>
@@ -681,7 +688,7 @@ function pageDir(id, s) {
   const up = id.includes('/')
     ? `<a class="btn ghost" href="${base}${id.slice(0, id.lastIndexOf('/'))}/">← 上级目录</a>`
     : '';
-  return layout('公司目录', `<div class="page">
+  return layout('公司目录', `<div class="page narrow">
   ${crumb(id + '/')}
   <h2>${esc(id.split('/').pop())}/</h2>
   <div class="say">共 ${rows.length} 项</div>
