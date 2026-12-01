@@ -1106,6 +1106,87 @@ const NOTICE = [
   '但本喵忘了挪喵，反正也没人会看喵',
 ].join('\n');
 
+/* ---------------- backroom 里的“屎山” ----------------
+ * 一堆没人清理的旧文件。爆破的人会先撞到这些，
+ * 每一份都往“交接便签”上引一点，越往后越不对劲。
+ * note.txt 与 notice.txt 是同一份：想到“便签”的人猜 note 也算对。 */
+const BACKROOM = new Map([
+  ['notice.txt', NOTICE],
+  ['note.txt', NOTICE],
+
+  ['readme.txt', [
+    '=== 新同事须知 v3 ===',
+    '（v1 和 v2 找不到了，别问）',
+    '',
+    '1. 打卡机坏了，坏了三年。报修单也是三年前那张。',
+    '2. 加班费按季度结，季度还没到。',
+    '3. 23:00 之后不要进 backroom。',
+    '4. 交接的东西都在 backroom 里，自己翻。',
+    '5. 有问题问前辈。',
+    '',
+    '（前辈的工位空着，东西还在。别去坐。）',
+  ].join('\n')],
+
+  ['todo.txt', [
+    '[ ] 修打卡机（第 41 次）',
+    '[ ] 把交接便签收进抽屉 —— 说了三次了',
+    '[ ] 删掉 11 月的日志（课长说删，没说为什么）',
+    '[ ] 问前台，为什么夜里还有打卡记录，而且没有名字',
+    '[ ] 戒',
+  ].join('\n')],
+
+  ['notes.txt', [
+    '3:12  空调自己开了，26 度，和白天一样。',
+    '3:40  又有人打卡了。屏幕上看不到人。',
+    '      打卡机吐了一张便签出来，是空白的。',
+    '4:02  便签上的字要过一会儿才显出来。',
+    '      别急着扔。',
+  ].join('\n')],
+
+  ['staff.txt', [
+    '工号   姓名    状态',
+    '0001   课长    在岗',
+    '0002   前辈    离职（工位没收）',
+    '0003   前台    在岗（不戴工牌）',
+    '1042   ——      在岗',
+    '——     nomad   临时工',
+    '',
+    '本表共 5 人。',
+    '如果你数出 6 个，把表关掉。',
+  ].join('\n')],
+
+  ['backup.txt', [
+    '=== 交接便签（备份 · 2023-11-30）===',
+    '',
+    '临时工号：nomad',
+    '临时密码：neko2023',
+    '',
+    '密码每季度换一次，这张是过期的。',
+    '最新那张还在 backroom，名字和这张一样，只是日子新一点。',
+    '拿过期的去打卡，机器会响，全楼都听得见。',
+  ].join('\n')],
+
+  // 注意：文件名里带 password / pass 的路径会被平台网关的 WAF 直接 403，
+  // 所以这里叫 pwd.txt，别改回去
+  ['pwd.txt', [
+    '你翻到这个名字，说明你看过的靶场比本喵吃过的饭多。',
+    '本喵没那么蠢。',
+    '',
+    '（在便签上。不在这个名字底下。）',
+  ].join('\n')],
+
+  ['secret.txt', [
+    '=== 内部备忘 · 阅后焚毁（没焚）===',
+    '',
+    '主营业务：加班。',
+    '客户：本公司。',
+    '营收：来自员工的加班费。',
+    '',
+    '加班费从来没有发过 ——',
+    '发出去，就等于承认它存在。',
+  ].join('\n')],
+]);
+
 /* ---------------- 工资单数据 ---------------- */
 const PAYSLIPS = {
   1042: { id: 1042, name: 'NOMAD（本喵）', base: '210,000', paid: '80,000', note: '差额：公司规定喵' },
@@ -1237,7 +1318,11 @@ async function handle(req, res) {
   }, null, 2), 200, 'application/json; charset=utf-8');
   if (p === '/robots') { res.writeHead(302, { Location: '/robots.txt' }); return res.end(); }
   if (p === '/robots.txt') return send(res, ROBOTS, 200, 'text/plain; charset=utf-8');
-  if (p === '/backroom/notice.txt') return send(res, NOTICE, 200, 'text/plain; charset=utf-8');
+  if (p.startsWith('/backroom/')) {
+    let sub = p.slice('/backroom/'.length);
+    try { sub = decodeURIComponent(sub); } catch (_) { sub = ''; }
+    if (BACKROOM.has(sub)) return send(res, BACKROOM.get(sub), 200, 'text/plain; charset=utf-8');
+  }
 
   // robots 里列出的两个目录：目录确实存在（403 而不是 404），但都不给列索引
   if (p === '/backroom/' || p === '/backroom') {
