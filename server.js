@@ -324,6 +324,19 @@ ul.list{list-style:none;margin-top:10px}
 ul.list li{padding:9px 0;border-bottom:1px solid #1e1e1e;font-size:13px;display:flex;gap:14px;justify-content:space-between}
 ul.list li span.id{color:var(--dim);font-family:ui-monospace,Menlo,monospace;font-size:12px}
 
+/* 目录索引（固件目录那种 ls 出来的表） */
+.dir{margin-top:16px;border-top:1px solid #1e1e1e}
+.dirrow{display:flex;align-items:baseline;gap:14px;padding:9px 2px;border-bottom:1px solid #1e1e1e;
+  font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:#dcdcdc;text-decoration:none}
+.dirrow .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dirrow .sz{flex:0 0 auto;width:76px;text-align:right;color:var(--dim)}
+.dirrow .tm{flex:0 0 auto;width:132px;text-align:right;color:var(--dim)}
+.dirrow.hd{color:#8d8d8d;font-size:10.5px;letter-spacing:.14em;padding-bottom:6px}
+.dirrow.hd .sz,.dirrow.hd .tm{color:#8d8d8d}
+a.dirrow{color:#e4e4e4}
+@media (hover:hover){a.dirrow:hover{background:#0f0f0f;color:#fff}}
+@media (max-width:640px){.dirrow{font-size:11.5px;gap:10px}.dirrow .tm{display:none}}
+
 /* 提示页 */
 .tipbar{margin-top:22px;display:flex;align-items:center;gap:14px;font-size:11px;letter-spacing:.14em;color:#8d8d8d}
 .tipbar .btn{padding:7px 15px;font-size:11px;letter-spacing:.1em}
@@ -572,6 +585,33 @@ function respBox(method, path, code, rid) {
       <div><span>Cache-Control</span><span>no-store</span></div>
     </div>
   </div>`;
+}
+
+/* 固件目录索引：当年忘了关 autoindex 留下的那种表 */
+function pageFw(id, s) {
+  const node = FW.get(id);
+  if (!node) return null;
+  const base = '/backroom/fw/';
+  const rows = [];
+  for (const d of node.dirs || []) {
+    const t = FW.get(d);
+    rows.push(`<a class="dirrow" href="${base}${d}/"><span class="nm">${d}/</span><span class="sz">-</span><span class="tm">${(t && t.when) || ''}</span></a>`);
+  }
+  for (const [n, t] of node.files || []) {
+    rows.push(`<a class="dirrow" href="${base}${id ? id + '/' : ''}${encodeURIComponent(n)}"><span class="nm">${esc(n)}</span><span class="sz">${Buffer.byteLength(t)} B</span><span class="tm">${node.when || ''}</span></a>`);
+  }
+  const total = node.declared != null ? node.declared : rows.length;
+  return layout('索引', `<div class="page">
+  <div class="kicker">索引 · ${base}${id ? id + '/' : ''}</div>
+  <h2>${id ? esc(id) : '固件'}</h2>
+  <div class="say">共 ${total} 项</div>
+  <div class="dir">
+    <div class="dirrow hd"><span class="nm">名称</span><span class="sz">大小</span><span class="tm">时间</span></div>
+    ${rows.join('\n    ')}
+  </div>
+  ${node.note ? `<div class="note">${esc(node.note)}</div>` : ''}
+  ${id ? `<div style="margin-top:22px"><a class="btn ghost" href="${base}">← 上级目录</a></div>` : ''}
+</div>`, s);
 }
 
 /* 流量台面板：不装工具也能看见「页面刚跟服务器说了什么」 */
@@ -1098,12 +1138,13 @@ function pageEnd(s) {
 const ROBOTS = 'User-agent: *\nDisallow: /backroom/\nDisallow: /hr/\n# 本喵写的，别乱看喵\n';
 const NOTICE = [
   '=== 打卡系统 临时用工 交接便签 ===',
-  '临时工号：nomad',
-  '临时密码：neko2024',
+  '临时工号：',
+  '临时密码：',
   '',
   '-- 备注 --',
-  '本喵知道这个文件不该放这儿喵',
-  '但本喵忘了挪喵，反正也没人会看喵',
+  '这一栏本来是有的喵，本喵把它挪了个地方喵',
+  '新的那张在固件里：fw/20，清单数得出来是哪个号喵',
+  '过期的另外收着一张，别拿去打卡喵，机器会响，全楼都听得见喵',
 ].join('\n');
 
 /* ---------------- backroom 里的“屎山” ----------------
@@ -1123,6 +1164,7 @@ const BACKROOM = new Map([
     '3. 23:00 之后不要进 backroom。',
     '4. 交接的东西都在 backroom 里，自己翻。',
     '5. 有问题问前辈。',
+    '6. 固件在 fw 里，别删。那个目录的索引当年开过，忘了关。',
     '',
     '（前辈的工位空着，东西还在。别去坐。）',
   ].join('\n')],
@@ -1132,6 +1174,7 @@ const BACKROOM = new Map([
     '[ ] 把交接便签收进抽屉 —— 说了三次了',
     '[ ] 删掉 11 月的日志（课长说删，没说为什么）',
     '[ ] 问前台，为什么夜里还有打卡记录，而且没有名字',
+    '[ ] fw/20 的清单第 13 行是坏的，修一下（说了两年）',
     '[ ] 戒',
   ].join('\n')],
 
@@ -1162,7 +1205,7 @@ const BACKROOM = new Map([
     '临时密码：neko2023',
     '',
     '密码每季度换一次，这张是过期的。',
-    '最新那张还在 backroom，名字和这张一样，只是日子新一点。',
+    '最新那张没放在这一层，本喵塞进固件里了。',
     '拿过期的去打卡，机器会响，全楼都听得见。',
   ].join('\n')],
 
@@ -1186,6 +1229,196 @@ const BACKROOM = new Map([
     '发出去，就等于承认它存在。',
   ].join('\n')],
 ]);
+
+/* ---------------- 固件目录 /backroom/fw/ ----------------
+ * 2021 年调打卡机时开的 autoindex，忘了关。
+ * 列表显示的是当年导出的「清单」，不是文件系统本身：
+ * 第 13 行带一个控制字符，导出时被终端吃掉，
+ * 所以真正那份凭据不在任何清单里 —— 只能自己拼 URL，
+ * 或者在打卡页的「发一次」里敲进去。 */
+const FW = new Map([
+  ['', {
+    when: '2023-12-01 00:07', declared: 5,
+    files: [
+      ['CHANGELOG.txt', `=== 打卡机固件 变更记录 ===
+[10]  2021-04  初版。能打卡。加班时数会少算 4 分钟。
+[15]  2022-08  加了远程升级。加了 name 字段容错：读不到就写 NULL。
+[20]  2023-11  临时用工并进主固件，不再单独编译。
+               删除 clear_log。
+               删不掉。删完第二天记录会自己回来，条数一样。
+               20 目录里少一份，是固件自己吞的，别找了。`],
+      ['README.txt', `=== fw/ ===
+打卡机的固件，三个版本，按年份编号，不是版本号。
+10   2021  初版
+15   2022  远程升级（一次都没成功过）
+20   2023  临时用工并进主固件
+
+升级只能走串口，网口那根线是断的。
+别动 20。20 就是现在跑着的这一台。`],
+    ],
+    dirs: ['20', '15', '10'],
+  }],
+
+  ['10', {
+    when: '2021-04-14 16:02', files: [
+      ['000.txt', `# dump 000   bootloader v1.0
+000  BF 00 12 3A   EE 01 00 00     BL 1.0  boot ok
+010  00 00 00 00   00 00 00 00
+020  AA 55 AA 55   01 00 00 00     magic ok
+030  chk 0x1F2C  ok`],
+      ['001.txt', `# module: card_reader
+001  init ok   timeout=3000ms   retry=3
+002  读卡距离 3cm，超过就不读
+003  卡面脏了也读不出来
+     擦了三年，也没擦干净`],
+      ['002.txt', `# module: display
+LCD 128x32  亮度 3/8
+字库只有 GB2312
+生僻字显示成 □
+（所以名字里带生僻字的同事，记录上全是 □，分不清谁是谁）`],
+      ['003.txt', `# module: clock
+RTC 漂移 +4 分钟 / 月
+校时源：NTP 不通（网口是断的）
+结论：这台机器的时间永远慢一点，而且越走越慢。`],
+      ['004.txt', `# module: buzzer
+成功 1 长声 / 失败 3 短声
+静音跳线 JP2：出厂短接
+2021-06 有人把它拔了，一直没装回去
+（所以它其实会响，只是这几年没人听过）`],
+    ],
+  }],
+
+  ['15', {
+    when: '2022-08-09 11:40', files: [
+      ['000.txt', `# dump 000   bootloader v1.2
+000  BF 00 15 3A   EE 02 00 00     BL 1.2  boot ok
+010  升级口 串口 115200 8N1
+020  chk 0x2A71  ok`],
+      ['001.txt', `# module: remote_update
+001  服务端 http://10.0.0.9:8080/fw
+002  从没成功过一次（网口断的）
+003  每 6 小时重试
+004  重试计数 14,203（没人清过）`],
+      ['002.txt', `# module: name_field
+001  读不到工号时，name 写 NULL，不报错
+002  课长说这样"看起来干净一点"
+003  于是日志里多了一批没有名字的打卡`],
+      ['003.txt', `# module: log
+001  ring buffer 4096 条，满了覆盖最旧的
+002  只有一条覆盖不掉：slot 0
+003  slot 0 是出厂烧进去的，写保护`],
+      ['004.txt', `# 03:1x 的日志片段（不知道是谁导出来的）
+03:11:58  card   reader   ok
+03:12:00  name   NULL
+03:12:00  result OK
+03:12:01  print  slip`],
+      ['005.txt', `# 备注（导出的人写的）
+这份是唯一一份被导出过的日志。
+导出的人没留名字。
+文件的修改时间：03:14。`],
+    ],
+  }],
+
+  ['20', {
+    when: '2023-11-30 23:48', declared: 20,
+    note: '清单是当年用 cat 从机器里抄下来的。第 13 行带一个控制字符，终端会响一下，那一行就没了。别管它。',
+    files: [
+      ['000.txt', `# dump 000   bootloader v1.4
+000  BF 00 20 3A   EE 03 00 00     BL 1.4  boot ok
+010  串口 115200 8N1 / 网口 未连接
+020  chk 0x3D88  ok`],
+      ['001.txt', `# module: temp_worker（2023 并进主固件）
+001  临时工不写进 staff 表
+002  临时工的打卡不参与月度统计
+003  临时工的加班费不计提`],
+      ['002.txt', `# changelog 摘录
+001  v20 删除 clear_log 指令
+002  删除后，24 小时内条数会回到删除前
+003  条数一样，内容一样，时间戳变成删除那一刻`],
+      ['003.txt', `# issue 注
+"记录会自己回来" 报过 11 次。
+每次都是同一个人报的。
+那个人 2022 年就离职了。`],
+      ['004.txt', `# NVRAM 槽位表（20 版）
+slot 00      出厂参数（写保护）
+slot 01-11   日志 ring buffer
+slot 12      空
+slot 13      last_auth —— 为了"免登录"，明文存最后一次成功登录的凭据
+slot 14-19   补丁残留`],
+      ['005.txt', `# slot 00 里烧的是什么
+厂名、型号、序列号，还有一个 8 位日期。
+日期是 2019-03-11，比这台机器到货还早两年。`],
+      ['006.txt', `# 03:14 的日志（和 15 版那份逐字相同，除了版本号）
+03:11:58  card   reader   ok
+03:12:00  name   NULL
+03:12:00  result OK
+03:12:01  print  slip`],
+      ['007.txt', `# print slip
+滑轨走了 42mm，纸出来了，是空的。
+传感器说印过了。
+传感器不会撒谎，纸也不会。`],
+      ['008.txt', `# 字库 / 显示
+□ □ □ □ □ □      （六个字，认不出）
+这几年名字里带生僻字的人，加过三个。`],
+      ['009.txt', `# 网口
+PHY 无链路。
+插上网线也一样，另一头没插。
+那 remote_update 的 14000 次重试，全发给了自己。`],
+      ['010.txt', `# 蜂鸣器
+JP2 还是拔着的。
+有人把它插回去过一次，那天夜里机器响了一声。
+之后又被拔了。`],
+      ['011.txt', `# 空调联动（这一版新加的）
+室温 > 24℃ 时，机器会在 03:12 自行开机预热
+预热 40 秒
+没有人授权过这个功能。代码里的作者字段是空的。`],
+      ['012.txt', `# RTC
+漂移从 +4 分钟/月 变成 +4 分钟/天
+校时失败率 100%
+所以它现在慢多少，取决于它开了多久`],
+      ['014.txt', `# 尾巴
+014  FF FF FF FF   EOF
+（020 之后读出来全是 0，长度却还在涨）`],
+      ['015.txt', `# 补丁残留
+014-019 是 2023-12-01 凌晨写进去的，内容互不相同，都像日志。
+写它们的人不是本喵。`],
+      ['016.txt', `# 校验
+chk 0x3D88  ok
+重算一次：0x3D88
+重算第二次：0x3D89`],
+      ['017.txt', `# 注释
+// TODO: 把临时工的逻辑抽出去
+// TODO: 别在 print slip 里写死 42mm
+// TODO: 删掉 slot 13 的明文密码
+//（最后这条 TODO 是 2021 年写的）`],
+      ['018.txt', `# 注释
+// 如果你读到这里，说明你在用清单以外的方式翻这台机器
+// 那本喵也不装了
+// slot 13 就是你要的那张便签`],
+      ['019.txt', `019  00 00 00 00  00 00 00 00
+     00 00 00 00  00 00 00 00
+     （这一份是空的，占位用的）`],
+    ],
+  }],
+]);
+
+/* 不在任何清单里、但机器里确实存在的那一份 */
+const FW_HIDDEN = new Map([
+  ['20/013.txt', `=== NVRAM slot 13 · last_auth ===
+写入时间  2023-12-01 03:14
+user      nomad
+pass      neko2024
+keepalive on
+
+（机器为了"免登录"，把最后一次成功登录的凭据明文存着。
+  本喵提醒过三次，没人理。
+  现在它自己把这张便签印出来了。）`],
+]);
+
+const FW_FILES = new Map();
+for (const [d, v] of FW) {
+  for (const [n, t] of v.files || []) FW_FILES.set((d ? d + '/' : '') + n, t);
+}
 
 /* ---------------- 工资单数据 ---------------- */
 const PAYSLIPS = {
@@ -1312,12 +1545,24 @@ async function handle(req, res) {
   if (p === '/version') return send(res, JSON.stringify({
     // 发布时手动同步 build（BUILD_ID 可被环境变量覆盖）。
     // 不再返回 rev：提交号在这里永远是写死的一串，改一次就落后一次，比没有更糟。
-    build: process.env.BUILD_ID || '2026-11-28',
+    build: process.env.BUILD_ID || '2026-12-01',
     uptime: Math.round(process.uptime()),
     node: process.version,
   }, null, 2), 200, 'application/json; charset=utf-8');
   if (p === '/robots') { res.writeHead(302, { Location: '/robots.txt' }); return res.end(); }
   if (p === '/robots.txt') return send(res, ROBOTS, 200, 'text/plain; charset=utf-8');
+  // 固件目录：唯一的 autoindex（当年调试时开的，忘了关）
+  if (p === '/backroom/fw' || p === '/backroom/fw/') return send(res, pageFw('', s));
+  if (p.startsWith('/backroom/fw/')) {
+    let sub = '';
+    try { sub = decodeURIComponent(p.slice('/backroom/fw/'.length)); } catch (_) { sub = ''; }
+    sub = sub.replace(/\/+$/, '');
+    if (FW_HIDDEN.has(sub)) return send(res, FW_HIDDEN.get(sub), 200, 'text/plain; charset=utf-8');
+    if (FW_FILES.has(sub)) return send(res, FW_FILES.get(sub), 200, 'text/plain; charset=utf-8');
+    const dirPage = pageFw(sub, s);
+    if (dirPage) return send(res, dirPage);
+    // 清单里没有、文件也不在 → 落到 404，让爆破的人知道这一份真的不存在
+  }
   if (p.startsWith('/backroom/')) {
     let sub = p.slice('/backroom/'.length);
     try { sub = decodeURIComponent(sub); } catch (_) { sub = ''; }
@@ -1330,7 +1575,7 @@ async function handle(req, res) {
     return send(res, layout('403', `<div class="page">
   <div class="kicker">403 · FORBIDDEN</div>
   <h2>目录不给列喵</h2>
-  <div class="say">这个目录是有的喵，只是本喵没开索引喵</div>
+  <div class="say">这个目录是有的喵，只是本喵没开索引喵（有一个子目录忘关了喵）</div>
   ${respBox('GET', req.url, 403, rid)}
 </div>`, s), 403, 'text/html; charset=utf-8',
       { 'X-Request-Id': rid, 'X-Server': 'nomad-daily/1.2' });
